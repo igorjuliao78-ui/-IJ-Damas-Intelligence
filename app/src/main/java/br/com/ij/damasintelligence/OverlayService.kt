@@ -25,24 +25,34 @@ class OverlayService : Service() {
 
     private fun showPanel(message: String) {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val text = TextView(this).apply {
-            tag = "result"; this.text = message; textSize = 14f; setTextColor(Color.WHITE)
+        val resultView = TextView(this).apply {
+            tag = "result"
+            this.text = message
+            textSize = 14f
+            setTextColor(Color.WHITE)
             setPadding(16, 12, 16, 12)
         }
-        val close = Button(this).apply {
-            text = "Fechar"
+        val closeButton = Button(this).apply {
+            this.text = "Fechar"
             setOnClickListener { stopSelf() }
         }
         panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(20, 35, 39))
-            addView(text); addView(close)
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(20, 35, 39))
+            addView(resultView)
+            addView(closeButton)
         }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 12; y = 140 }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 12
+            y = 140
+        }
         windowManager?.addView(panel, params)
     }
 
@@ -51,5 +61,6 @@ class OverlayService : Service() {
         panel = null
         super.onDestroy()
     }
+
     override fun onBind(intent: Intent?): IBinder? = null
 }
