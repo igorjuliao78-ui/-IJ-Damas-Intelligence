@@ -1,5 +1,10 @@
 package br.com.ij.damasintelligence
 
+/**
+ * Brazilian draughts (8x8): mandatory capture, majority rule, men capture
+ * forward/backward, flying kings. 0 empty, 1 green man, 2 green king,
+ * -1 orange man, -2 orange king.
+ */
 object CheckersEngine {
     data class Move(val path: List<Pair<Int, Int>>) {
         val from get() = path.first()
@@ -19,33 +24,62 @@ object CheckersEngine {
         val captures = mutableListOf<Move>()
         for (r in 0..7) for (c in 0..7) if (board[r][c] * side > 0)
             collectCaptures(board, r, c, side, listOf(r to c), captures)
-        if (captures.isNotEmpty()) return captures
+        if (captures.isNotEmpty()) {
+            val maxCapture = captures.maxOf { it.captures }
+            return captures.filter { it.captures == maxCapture }
+        }
         val result = mutableListOf<Move>()
         for (r in 0..7) for (c in 0..7) {
             val piece = board[r][c]
             if (piece * side <= 0) continue
-            for (dr in directions(piece)) for (dc in listOf(-1, 1)) {
-                val nr = r + dr; val nc = c + dc
-                if (inside(nr, nc) && board[nr][nc] == 0) result += Move(listOf(r to c, nr to nc))
+            if (kotlin.math.abs(piece) == 1) {
+                val dr = if (side == 1) -1 else 1
+                for (dc in listOf(-1, 1)) {
+                    val nr = r + dr; val nc = c + dc
+                    if (inside(nr, nc) && board[nr][nc] == 0) result += Move(listOf(r to c, nr to nc))
+                }
+            } else {
+                for ((dr, dc) in diagonals) {
+                    var nr = r + dr; var nc = c + dc
+                    while (inside(nr, nc) && board[nr][nc] == 0) {
+                        result += Move(listOf(r to c, nr to nc))
+                        nr += dr; nc += dc
+                    }
+                }
             }
         }
         return result
     }
 
+    private val diagonals = listOf(-1 to -1, -1 to 1, 1 to -1, 1 to 1)
+
     private fun collectCaptures(board: Array<IntArray>, r: Int, c: Int, side: Int, path: List<Pair<Int, Int>>, out: MutableList<Move>) {
         val piece = board[r][c]
         var extended = false
-        for (dr in directions(piece)) for (dc in listOf(-1, 1)) {
-            val mr = r + dr; val mc = c + dc; val nr = r + 2 * dr; val nc = c + 2 * dc
-            if (!inside(nr, nc) || !inside(mr, mc)) continue
-            if (board[mr][mc] * side < 0 && board[nr][nc] == 0) {
+        if (kotlin.math.abs(piece) == 1) {
+            for ((dr, dc) in diagonals) {
+                val mr = r + dr; val mc = c + dc
+                val nr = r + 2 * dr; val nc = c + 2 * dc
+                if (!inside(nr, nc) || board[mr][mc] * side >= 0 || board[nr][nc] != 0) continue
                 extended = true
                 val next = copyBoard(board)
-                next[r][c] = 0; next[mr][mc] = 0
-                val promotes = kotlin.math.abs(piece) == 1 && ((side == 1 && nr == 0) || (side == -1 && nr == 7))
-                next[nr][nc] = if (promotes) 2 * side else piece
-                val nextPath = path + (nr to nc)
-                if (promotes) out += Move(nextPath) else collectCaptures(next, nr, nc, side, nextPath, out)
+                next[r][c] = 0; next[mr][mc] = 0; next[nr][nc] = piece
+                collectCaptures(next, nr, nc, side, path + (nr to nc), out)
+            }
+        } else {
+            for ((dr, dc) in diagonals) {
+                var mr = r + dr; var mc = c + dc
+                while (inside(mr, mc) && board[mr][mc] == 0) { mr += dr; mc += dc }
+                if (!inside(mr, mc) || board[mr][mc] * side >= 0) continue
+                val capturedR = mr; val capturedC = mc
+                var nr = mr + dr; var nc = mc + dc
+                while (inside(nr, nc) && board[nr][nc] == 0) {
+                    extended = true
+                    val next = copyBoard(board)
+                    next[r][c] = 0; next[capturedR][capturedC] = 0; next[nr][nc] = piece
+                    collectCaptures(next, nr, nc, side, path + (nr to nc), out)
+                    nr += dr; nc += dc
+                }
             }
         }
         if (!extended && path.size > 1) out += Move(path)
@@ -54,16 +88,22 @@ object CheckersEngine {
     fun apply(board: Array<IntArray>, move: Move): Array<IntArray> {
         val next = copyBoard(board)
         val (sr, sc) = move.from
-        var piece = next[sr][sc]
+        val piece = next[sr][sc]
         next[sr][sc] = 0
         for (i in 1 until move.path.size) {
-            val (pr, pc) = move.path[i - 1]; val (r, c) = move.path[i]
-            if (kotlin.math.abs(r - pr) == 2) next[(r + pr) / 2][(c + pc) / 2] = 0
+            val (pr, pc) = move.path[i - 1]
+            val (r, c) = move.path[i]
+            val dr = (r - pr).compareTo(0)
+            val dc = (c - pc).compareTo(0)
+            var cr = pr + dr; var cc = pc + dc
+            while (cr != r && cc != c) {
+                if (next[cr][cc] != 0) { next[cr][cc] = 0; break }
+                cr += dr; cc += dc
+            }
         }
-        val (r, c) = move.to
-        if (piece == 1 && r == 0) piece = 2
-        if (piece == -1 && r == 7) piece = -2
-        next[r][c] = piece
+        val (er, ec) = move.to
+        val finalPiece = if (piece == 1 && er == 0) 2 else if (piece == -1 && er == 7) -2 else piece
+        next[er][ec] = finalPiece
         return next
     }
 
@@ -96,14 +136,13 @@ object CheckersEngine {
         for (r in 0..7) for (c in 0..7) {
             val p = board[r][c]
             if (p == 0) continue
-            val value = if (kotlin.math.abs(p) == 2) 185 else 100 + if (p > 0) (7 - r) * 3 else r * 3
-            val center = if (r in 2..5 && c in 2..5) 5 else 0
+            val value = if (kotlin.math.abs(p) == 2) 240 else 100 + if (p > 0) (7 - r) * 3 else r * 3
+            val center = if (r in 2..5 && c in 2..5) 6 else 0
             score += (if (p * side > 0) 1 else -1) * (value + center)
         }
         return score
     }
 
-    private fun directions(piece: Int): List<Int> = if (kotlin.math.abs(piece) == 2) listOf(-1, 1) else listOf(if (piece > 0) -1 else 1)
     private fun inside(r: Int, c: Int) = r in 0..7 && c in 0..7
     fun copyBoard(board: Array<IntArray>) = Array(8) { board[it].clone() }
 }
