@@ -2,58 +2,158 @@ package br.com.ij.damasintelligence
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
- * Detector inicial para o Quick Checkers: procura as peças por cor numa região
- * quadrada central. A orientação é normalizada com as peças verdes embaixo.
+ * Localiza o tabuleiro 8x8 pela alternância das casas e classifica as peças
+ * pela cor predominante na região central de cada casa. Não presume que o
+ * tabuleiro esteja no centro da tela nem que ocupe a tela inteira.
  */
 object ScreenBoardRecognizer {
-    data class Result(val board: Array<IntArray>, val green: Int, val orange: Int, val confidence: Float)
+    data class Result(
+        val board: Array<IntArray>,
+        val green: Int,
+        val orange: Int,
+        val confidence: Float,
+        val left: Int,
+        val top: Int,
+        val side: Int
+    )
+
+    private data class Candidate(val left: Int, val top: Int, val side: Int, val score: Float)
 
     fun recognize(source: Bitmap): Result? {
-        val w = source.width
-        val h = source.height
-        val side = (min(w * 0.94f, h * 0.94f)).toInt()
-        if (side < 240) return null
-        val left = (w - side) / 2
-        val top = (h - side) / 2
-        val cell = side / 8f
-        val board = Array(8) { IntArray(8) }
-        var green = 0
-        var orange = 0
-        var classified = 0
-        for (r in 0..7) for (c in 0..7) {
-            val cx = left + ((c + 0.5f) * cell).toInt()
-            val cy = top + ((r + 0.5f) * cell).toInt()
-            var g = 0; var o = 0; var samples = 0
-            val radius = (cell * 0.20f).toInt().coerceAtLeast(3)
-            for (dy in -radius..radius step 3) for (dx in -radius..radius step 3) {
-                val x = (cx + dx).coerceIn(0, w - 1)
-                val y = (cy + dy).coerceIn(0, h - 1)
-                val color = source.getPixel(x, y)
-                if (isGreen(color)) g++
-                if (isOrange(color)) o++
-                samples++
+        if (source.width < 240 || source.height < 240) return null
+
+        // Reduz a imagem para manter a busca de posição leve mesmo em telas 2K.
+        val scale = min(1f, 720f / max(source.width, source.height))
+        val image = if (scale < 1f) Bitmap.createScaledBitmap(
+            source, (source.width * scale).toInt().coerceAtLeast(1),
+            (source.height * scale).toInt().coerceAtLeast(1), true
+        ) else source
+
+        try {
+            val candidate = locateBoard(image) ?: return null
+            val board = Array(8) { IntArray(8) }
+            var green = 0
+            var orange = 0
+            var confidencePixels = 0f
+            for (r in 0..7) for (c in 0..7) {
+                val cx = candidate.left + ((c + .5f) * candidate.side / 8f).toInt()
+                val cy = candidate.top + ((r + .5f) * candidate.side / 8f).toInt()
+                val cell = candidate.side / 8f
+                val radius = (cell * .19f).toInt().coerceAtLeast(2)
+                var g = 0; var o = 0; var seen = 0
+                // Vários pontos no miolo: reduz o efeito de brilho, letras e bordas.
+                for (dy in -radius..radius step 2) for (dx in -radius..radius step 2) {
+                    val color = image.getPixel((cx + dx).coerceIn(0, image.width - 1),
+                        (cy + dy).coerceIn(0, image.height - 1))
+                    if (isGreen(color)) g++
+                    if (isOrange(color)) o++
+                    seen++
+                }
+                val total = g + o
+                if (total >= max(3, (seen * .10f).toInt())) {
+                    if (g > o) { board[r][c] = 1; green++ }
+                    else if (o > g) { board[r][c] = -1; orange++ }
+                    confidencePixels += total.toFloat() / seen
+                }
             }
-            val threshold = (samples * 0.12f).toInt().coerceAtLeast(2)
-            when {
-                g > o && g >= threshold -> { board[r][c] = 1; green++; classified++ }
-                o > g && o >= threshold -> { board[r][c] = -1; orange++; classified++ }
+
+            // Um tabuleiro válido deve conter peças dos dois lados. Evita gerar
+            // recomendações com um menu, uma tela parcial ou uma detecção aleatória.
+            if (green < 2 || orange < 2 || green + orange > 24) return null
+
+            // Quick Checkers: o jogador é sempre verde e está na metade inferior.
+            // Se a imagem vier invertida, gira a matriz para manter o verde embaixo.
+            val greenTop = countSide(board, 0, 3, 1)
+            val greenBottom = countSide(board, 4, 7, 1)
+            val orangeTop = countSide(board, 0, 3, -1)
+            val orangeBottom = countSide(board, 4, 7, -1)
+            if (greenTop > greenBottom && orangeBottom > orangeTop) {
+                for (r in 0..3) for (c in 0..7) {
+                    val tmp = board[r][c]
+                    board[r][c] = board[7 - r][7 - c]
+                    board[7 - r][7 - c] = tmp
+                }
+            }
+
+            val pieceConfidence = (confidencePixels / max(1, green + orange)).coerceIn(0f, 1f)
+            val confidence = (candidate.score * .65f + pieceConfidence * .35f).coerceIn(0f, 1f)
+            return Result(board, green, orange, confidence,
+                (candidate.left / scale).toInt(), (candidate.top / scale).toInt(),
+                (candidate.side / scale).toInt())
+        } finally {
+            if (image !== source) image.recycle()
+        }
+    }
+
+    private fun locateBoard(bitmap: Bitmap): Candidate? {
+        val maxSide = min(bitmap.width, bitmap.height)
+        var best: Candidate? = null
+        val minSide = (maxSide * .48f).toInt()
+        val stepSide = max(5, (maxSide * .025f).toInt())
+        var side = minSide
+        while (side <= maxSide) {
+            val stepPos = max(3, side / 45)
+            var top = 0
+            while (top + side <= bitmap.height) {
+                var left = 0
+                while (left + side <= bitmap.width) {
+                    val score = checkerPatternScore(bitmap, left, top, side)
+                    if (best == null || score > best!!.score) best = Candidate(left, top, side, score)
+                    left += stepPos
+                }
+                top += stepPos
+            }
+            side += stepSide
+        }
+        val found = best ?: return null
+        if (found.score < .12f) return null
+        return found
+    }
+
+    /** Compara luminância das casas claras/escuras em pontos fora do centro das peças. */
+    private fun checkerPatternScore(bitmap: Bitmap, left: Int, top: Int, side: Int): Float {
+        val cell = side / 8f
+        var light = 0f; var dark = 0f; var lightN = 0; var darkN = 0
+        for (r in 0..7) for (c in 0..7) {
+            val offsets = arrayOf(.22f to .22f, .78f to .22f, .22f to .78f, .78f to .78f)
+            for ((ox, oy) in offsets) {
+                val x = (left + (c + ox) * cell).toInt().coerceIn(0, bitmap.width - 1)
+                val y = (top + (r + oy) * cell).toInt().coerceIn(0, bitmap.height - 1)
+                val color = bitmap.getPixel(x, y)
+                val lum = luminance(color)
+                if ((r + c) % 2 == 0) { light += lum; lightN++ }
+                else { dark += lum; darkN++ }
             }
         }
-        // Não tenta jogar com uma tela vazia, menu ou detecção claramente incorreta.
-        if (green + orange < 4) return null
-        return Result(board, green, orange, (classified / 64f).coerceIn(0f, 1f))
+        val a = light / max(1, lightN); val b = dark / max(1, darkN)
+        val contrast = abs(a - b) / 255f
+        // Casas uniformes em cada grupo são mais prováveis de pertencer a uma grade.
+        val separation = min(1f, contrast * 3.2f)
+        return separation
+    }
+
+    private fun luminance(color: Int): Float =
+        .2126f * Color.red(color) + .7152f * Color.green(color) + .0722f * Color.blue(color)
+
+    private fun countSide(board: Array<IntArray>, from: Int, to: Int, side: Int): Int {
+        var count = 0
+        for (r in from..to) for (c in 0..7) if (board[r][c] * side > 0) count++
+        return count
     }
 
     private fun isGreen(color: Int): Boolean {
         val red = Color.red(color); val green = Color.green(color); val blue = Color.blue(color)
-        return green > 85 && green > red * 1.22 && green > blue * 1.08 && red < 145
+        return green > 75 && green > red * 1.18 && green > blue * 1.08 && red < 165
     }
 
     private fun isOrange(color: Int): Boolean {
         val red = Color.red(color); val green = Color.green(color); val blue = Color.blue(color)
-        return red > 145 && green in 65..205 && red > green * 1.20 && red > blue * 1.45
+        return red > 135 && green in 55..215 && red > green * 1.16 && red > blue * 1.35
     }
 }
