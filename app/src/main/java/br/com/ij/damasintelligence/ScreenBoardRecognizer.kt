@@ -29,7 +29,7 @@ object ScreenBoardRecognizer {
         if (source.width < 240 || source.height < 240) return null
 
         // Reduz a imagem para manter a busca de posição leve mesmo em telas 2K.
-        val scale = min(1f, 720f / max(source.width, source.height))
+        val scale = min(1f, 480f / max(source.width, source.height))
         val image = if (scale < 1f) Bitmap.createScaledBitmap(
             source, (source.width * scale).toInt().coerceAtLeast(1),
             (source.height * scale).toInt().coerceAtLeast(1), true
