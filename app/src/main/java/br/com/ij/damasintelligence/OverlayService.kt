@@ -1,6 +1,8 @@
 package br.com.ij.damasintelligence
 
 import android.app.Service
+import android.content.ComponentName
+import android.os.Build
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -32,14 +34,26 @@ class OverlayService : Service() {
             setTextColor(Color.WHITE)
             setPadding(16, 12, 16, 12)
         }
+        val startButton = Button(this).apply {
+            this.text = "INICIAR ANÁLISE"
+            isAllCaps = false
+            setOnClickListener {
+                val launch = packageManager.getLaunchIntentForPackage(packageName)
+                    ?: Intent().setComponent(ComponentName(packageName, MainActivity::class.java.name))
+                launch.action = MainActivity.ACTION_START_CAPTURE
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                startActivity(launch)
+            }
+        }
         val closeButton = Button(this).apply {
-            this.text = "Fechar"
+            this.text = "Fechar janela"
             setOnClickListener { stopSelf() }
         }
         panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(20, 35, 39))
             addView(resultView)
+            addView(startButton)
             addView(closeButton)
         }
         val params = WindowManager.LayoutParams(
