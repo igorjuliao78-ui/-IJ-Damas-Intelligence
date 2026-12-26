@@ -92,50 +92,78 @@ object ScreenBoardRecognizer {
     }
 
     private fun locateBoard(bitmap: Bitmap): Candidate? {
-        val maxSide = min(bitmap.width, bitmap.height)
+        // Procura tamanhos e posições variados, sem assumir que o tabuleiro
+        // esteja centralizado ou ocupe toda a largura da tela.
+        val limit = min(bitmap.width, bitmap.height)
         var best: Candidate? = null
-        val minSide = (maxSide * .48f).toInt()
-        val stepSide = max(5, (maxSide * .025f).toInt())
-        var side = minSide
+        var side = (limit * .48f).toInt()
+        val maxSide = (limit * .98f).toInt()
+        val sideStep = max(7, (limit * .035f).toInt())
+
         while (side <= maxSide) {
-            val stepPos = max(3, side / 45)
+            val positionStep = max(5, side / 24)
             var top = 0
             while (top + side <= bitmap.height) {
                 var left = 0
                 while (left + side <= bitmap.width) {
                     val score = checkerPatternScore(bitmap, left, top, side)
-                    if (best == null || score > best!!.score) best = Candidate(left, top, side, score)
-                    left += stepPos
+                    if (best == null || score > best!!.score) {
+                        best = Candidate(left, top, side, score)
+                    }
+                    left += positionStep
                 }
-                top += stepPos
+                top += positionStep
             }
-            side += stepSide
+            side += sideStep
         }
         val found = best ?: return null
-        if (found.score < .12f) return null
-        return found
+        return if (found.score >= .24f) found else null
     }
 
-    /** Compara luminância das casas claras/escuras em pontos fora do centro das peças. */
+    /**
+     * Compara a consistência RGB das casas da mesma cor e a separação entre
+     * as duas cores. Amostra os cantos internos para evitar o centro das peças.
+     */
     private fun checkerPatternScore(bitmap: Bitmap, left: Int, top: Int, side: Int): Float {
         val cell = side / 8f
-        var light = 0f; var dark = 0f; var lightN = 0; var darkN = 0
+        val offsets = arrayOf(.18f to .18f, .82f to .18f, .18f to .82f, .82f to .82f)
+        val sums = Array(2) { FloatArray(3) }
+        val counts = IntArray(2)
+        val samples = Array(2) { ArrayList<FloatArray>() }
+
         for (r in 0..7) for (c in 0..7) {
-            val offsets = arrayOf(.22f to .22f, .78f to .22f, .22f to .78f, .78f to .78f)
+            val parity = (r + c) and 1
             for ((ox, oy) in offsets) {
                 val x = (left + (c + ox) * cell).toInt().coerceIn(0, bitmap.width - 1)
                 val y = (top + (r + oy) * cell).toInt().coerceIn(0, bitmap.height - 1)
                 val color = bitmap.getPixel(x, y)
-                val lum = luminance(color)
-                if ((r + c) % 2 == 0) { light += lum; lightN++ }
-                else { dark += lum; darkN++ }
+                val rgb = floatArrayOf(
+                    Color.red(color).toFloat(),
+                    Color.green(color).toFloat(),
+                    Color.blue(color).toFloat()
+                )
+                for (k in 0..2) sums[parity][k] += rgb[k]
+                counts[parity]++
+                samples[parity].add(rgb)
             }
         }
-        val a = light / max(1, lightN); val b = dark / max(1, darkN)
-        val contrast = abs(a - b) / 255f
-        // Casas uniformes em cada grupo são mais prováveis de pertencer a uma grade.
-        val separation = min(1f, contrast * 3.2f)
-        return separation
+
+        val means = Array(2) { p -> FloatArray(3) { k -> sums[p][k] / max(1, counts[p]) } }
+        var variance = 0f
+        for (p in 0..1) for (sample in samples[p]) {
+            for (k in 0..2) {
+                val d = sample[k] - means[p][k]
+                variance += d * d
+            }
+        }
+        variance /= max(1, samples[0].size + samples[1].size) * 3f
+        val separation = sqrt((0..2).sumOf { k ->
+            val d = means[0][k] - means[1][k]
+            (d * d).toDouble()
+        }).toFloat()
+        if (separation < 22f) return 0f
+        val within = sqrt(variance)
+        return (separation / (separation + within * 1.35f + 12f)).coerceIn(0f, 1f)
     }
 
     private fun luminance(color: Int): Float =
