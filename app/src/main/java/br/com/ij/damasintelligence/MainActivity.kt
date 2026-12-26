@@ -1,6 +1,8 @@
 package br.com.ij.damasintelligence
 
 import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -23,6 +25,22 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+    }
+
+    @Deprecated("Use Activity Result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CAPTURE) {
+            if (resultCode == RESULT_OK && data != null) {
+                val capture = Intent(this, ScreenCaptureService::class.java)
+                    .putExtra(ScreenCaptureService.EXTRA_RESULT, resultCode)
+                    .putExtra(ScreenCaptureService.EXTRA_DATA, data)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(capture) else startService(capture)
+                Toast.makeText(this, "Análise ao vivo iniciada. Abra o Quick Checkers.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "A captura de tela não foi autorizada.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun buildScreen() {
@@ -77,13 +95,14 @@ class MainActivity : Activity() {
         row.addView(edit, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(reset, LinearLayout.LayoutParams(0, -2, 1f))
         val overlay = Button(this).apply {
-            text = "Ativar janela flutuante"
+            text = "INICIAR ANÁLISE AO VIVO"
             setOnClickListener {
                 if (!Settings.canDrawOverlays(this@MainActivity)) {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    Toast.makeText(this@MainActivity, "Autorize a sobreposição e toque novamente.", Toast.LENGTH_LONG).show()
                 } else {
-                    val message = recommendation?.toString() ?: "Abra o IJ Damas e analise uma posição."
-                    startService(Intent(this@MainActivity, OverlayService::class.java).putExtra("message", message))
+                    val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                    startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
                 }
             }
         }
@@ -92,6 +111,8 @@ class MainActivity : Activity() {
         root.addView(status); root.addView(analyze); root.addView(row); root.addView(overlay)
         setContentView(root)
     }
+
+    companion object { private const val REQUEST_CAPTURE = 7104 }
 
     private inner class BoardView : View(this@MainActivity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
