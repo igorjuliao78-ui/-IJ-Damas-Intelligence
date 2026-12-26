@@ -42,33 +42,75 @@ object ScreenBoardRecognizer {
             var orange = 0
             var confidencePixels = 0f
             for (r in 0..7) for (c in 0..7) {
-                val cx = candidate.left + ((c + .5f) * candidate.side / 8f).toInt()
-                val cy = candidate.top + ((r + .5f) * candidate.side / 8f).toInt()
                 val cell = candidate.side / 8f
-                val radius = (cell * .19f).toInt().coerceAtLeast(2)
-                var g = 0; var o = 0; var seen = 0
-                // Vários pontos no miolo: reduz o efeito de brilho, letras e bordas.
-                for (dy in -radius..radius step 2) for (dx in -radius..radius step 2) {
-                    val color = image.getPixel((cx + dx).coerceIn(0, image.width - 1),
-                        (cy + dy).coerceIn(0, image.height - 1))
-                    if (isGreen(color)) g++
-                    if (isOrange(color)) o++
-                    seen++
+                val cx = candidate.left + ((c + .5f) * cell).toInt()
+                val cy = candidate.top + ((r + .5f) * cell).toInt()
+
+                // A aparência do jogador é a referência estável. A peça adversária
+                // pode mudar de cor; por isso ela é detectada como uma peça circular
+                // contrastante em relação à casa, e não por uma cor fixa.
+                val centerRadius = (cell * .15f).toInt().coerceAtLeast(2)
+                var greenPixels = 0
+                var centerRed = 0L
+                var centerGreen = 0L
+                var centerBlue = 0L
+                var centerSamples = 0
+                for (dy in -centerRadius..centerRadius step 2) {
+                    for (dx in -centerRadius..centerRadius step 2) {
+                        if (dx * dx + dy * dy > centerRadius * centerRadius) continue
+                        val color = image.getPixel(
+                            (cx + dx).coerceIn(0, image.width - 1),
+                            (cy + dy).coerceIn(0, image.height - 1)
+                        )
+                        if (isGreen(color)) greenPixels++
+                        centerRed += Color.red(color)
+                        centerGreen += Color.green(color)
+                        centerBlue += Color.blue(color)
+                        centerSamples++
+                    }
                 }
-                val total = g + o
-                if (total >= max(3, (seen * .10f).toInt())) {
-                    if (g > o) { board[r][c] = 1; green++ }
-                    else if (o > g) { board[r][c] = -1; orange++ }
-                    confidencePixels += total.toFloat() / seen
+                if (centerSamples == 0) continue
+                val cr = centerRed.toFloat() / centerSamples
+                val cg = centerGreen.toFloat() / centerSamples
+                val cb = centerBlue.toFloat() / centerSamples
+
+                // Referência da casa: quatro pontos internos, fora do disco central.
+                val offsets = arrayOf(-.32f to -.32f, .32f to -.32f, -.32f to .32f, .32f to .32f)
+                var bgR = 0f; var bgG = 0f; var bgB = 0f
+                for ((ox, oy) in offsets) {
+                    val color = image.getPixel(
+                        (cx + (ox * cell).toInt()).coerceIn(0, image.width - 1),
+                        (cy + (oy * cell).toInt()).coerceIn(0, image.height - 1)
+                    )
+                    bgR += Color.red(color); bgG += Color.green(color); bgB += Color.blue(color)
+                }
+                bgR /= 4f; bgG /= 4f; bgB /= 4f
+                val contrast = sqrt(
+                    ((cr - bgR) * (cr - bgR) +
+                     (cg - bgG) * (cg - bgG) +
+                     (cb - bgB) * (cb - bgB)).toDouble()
+                ).toFloat()
+
+                val greenRatio = greenPixels.toFloat() / centerSamples
+                if (greenRatio >= .22f) {
+                    board[r][c] = 1
+                    green++
+                    confidencePixels += greenRatio
+                } else if (contrast >= 34f) {
+                    // Qualquer cor diferente da identidade estável do jogador
+                    // pode ser do adversário (laranja, azul, vermelho etc.).
+                    board[r][c] = -1
+                    orange++
+                    confidencePixels += (contrast / 100f).coerceIn(0f, 1f)
                 }
             }
 
-            // Um tabuleiro válido deve conter peças dos dois lados. Evita gerar
-            // recomendações com um menu, uma tela parcial ou uma detecção aleatória.
-            if (green < 2 || orange < 2 || green + orange > 24) return null
+            // Aceita tabuleiros em fases avançadas: não exige quantidade mínima
+            // fixa de peças, apenas evidência de peças dos dois lados.
+            if (green < 1 || orange < 1 || green + orange > 24) return null
 
-            // Quick Checkers: o jogador é sempre verde e está na metade inferior.
-            // Se a imagem vier invertida, gira a matriz para manter o verde embaixo.
+            // Usa o padrão inicial das peças para corrigir uma captura de tela
+            // invertida. A cor da peça adversária não participa dessa decisão.
             val greenTop = countSide(board, 0, 3, 1)
             val greenBottom = countSide(board, 4, 7, 1)
             val orangeTop = countSide(board, 0, 3, -1)
@@ -180,8 +222,7 @@ object ScreenBoardRecognizer {
         return green > 75 && green > red * 1.18 && green > blue * 1.08 && red < 165
     }
 
-    private fun isOrange(color: Int): Boolean {
-        val red = Color.red(color); val green = Color.green(color); val blue = Color.blue(color)
-        return red > 135 && green in 55..215 && red > green * 1.16 && red > blue * 1.35
-    }
+    // Mantido como referência de identidade visual do jogador: a peça verde
+    // com bandeira permanece consistente mesmo quando o adversário troca a skin.
+
 }
