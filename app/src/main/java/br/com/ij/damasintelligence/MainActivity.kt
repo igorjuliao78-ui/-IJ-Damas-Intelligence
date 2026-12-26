@@ -25,6 +25,38 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        handleStartRequest(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Settings.canDrawOverlays(this)) {
+            startService(Intent(this, OverlayService::class.java)
+                .putExtra("message", "IJ DAMAS PRONTO\\nAbra o Quick Checkers e toque abaixo para analisar."))
+        } else {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            Toast.makeText(this, "Permita a janela flutuante para usar o botão sobre o jogo.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStartRequest(intent)
+    }
+
+    private fun handleStartRequest(intent: Intent?) {
+        if (intent?.action == ACTION_START_CAPTURE) requestScreenCapture()
+    }
+
+    private fun requestScreenCapture() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            Toast.makeText(this, "Autorize a sobreposição e toque novamente.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
     }
 
     @Deprecated("Use Activity Result API")
@@ -36,7 +68,10 @@ class MainActivity : Activity() {
                     .putExtra(ScreenCaptureService.EXTRA_RESULT, resultCode)
                     .putExtra(ScreenCaptureService.EXTRA_DATA, data)
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(capture) else startService(capture)
-                Toast.makeText(this, "Análise ao vivo iniciada. Abra o Quick Checkers.", Toast.LENGTH_LONG).show()
+                startService(Intent(this, OverlayService::class.java)
+                    .putExtra("message", "ANÁLISE INICIADA\\nEstou lendo o tabuleiro..."))
+                Toast.makeText(this, "Análise iniciada.", Toast.LENGTH_SHORT).show()
+                finish()
             } else {
                 Toast.makeText(this, "A captura de tela não foi autorizada.", Toast.LENGTH_SHORT).show()
             }
@@ -95,14 +130,14 @@ class MainActivity : Activity() {
         row.addView(edit, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(reset, LinearLayout.LayoutParams(0, -2, 1f))
         val overlay = Button(this).apply {
-            text = "INICIAR ANÁLISE AO VIVO"
+            text = "ATIVAR JANELA FLUTUANTE"
             setOnClickListener {
                 if (!Settings.canDrawOverlays(this@MainActivity)) {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                    Toast.makeText(this@MainActivity, "Autorize a sobreposição e toque novamente.", Toast.LENGTH_LONG).show()
                 } else {
-                    val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                    startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+                    startService(Intent(this@MainActivity, OverlayService::class.java)
+                        .putExtra("message", "IJ DAMAS PRONTO\\nAbra o Quick Checkers e toque em INICIAR ANÁLISE."))
+                    status.text = "Janela flutuante ativada. Abra o Quick Checkers."
                 }
             }
         }
@@ -112,7 +147,10 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    companion object { private const val REQUEST_CAPTURE = 7104 }
+    companion object {
+        private const val REQUEST_CAPTURE = 7104
+        const val ACTION_START_CAPTURE = "br.com.ij.damasintelligence.START_CAPTURE_FROM_OVERLAY"
+    }
 
     private inner class BoardView : View(this@MainActivity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
