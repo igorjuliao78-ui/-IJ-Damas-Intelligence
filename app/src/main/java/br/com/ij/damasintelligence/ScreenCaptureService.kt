@@ -99,12 +99,21 @@ class ScreenCaptureService : Service() {
         val found = ScreenBoardRecognizer.recognize(cropped)
         cropped.recycle()
         if (found == null) {
-            updateOverlay("Captura ativa • não consegui identificar o tabuleiro. Deixe-o inteiro e centralizado.")
+            updateOverlay("PROCURANDO TABULEIRO\\nNão consegui validar a grade 8x8 e as peças. Deixe o tabuleiro inteiro visível.")
             return
         }
-        val move = CheckersEngine.bestMove(found.board, 1, 5)
-        val message = if (move == null) "Tabuleiro reconhecido (${found.green} verdes / ${found.orange} laranjas), mas não há jogada verde legal."
-        else "MELHOR JOGADA\n${move}\nCapturas: ${move.captures}\nPeças detectadas: ${found.green} verdes / ${found.orange} laranjas"
+        if (found.confidence < 0.30f) {
+            updateOverlay("LEITURA INSEGURA\\nNão vou sugerir uma jogada com baixa confiança. Ajuste o zoom e deixe o tabuleiro visível.")
+            return
+        }
+        val legal = CheckersEngine.legalMoves(found.board, 1)
+        if (legal.isEmpty()) {
+            updateOverlay("LEITURA NÃO VALIDADA\\nDetectei ${found.green} verdes e ${found.orange} laranjas, mas não encontrei jogada legal para o verde. Reposicione o tabuleiro.")
+            return
+        }
+        val move = CheckersEngine.bestMove(found.board, 1, 6)
+        val message = if (move == null) "Não foi possível calcular uma jogada."
+        else "IJ • MELHOR JOGADA\\n${move}\\n${if (move.captures > 0) "Captura obrigatória: " + move.captures else "Movimento simples"}\\nPeças: ${found.green} verdes / ${found.orange} laranjas\\nConfiança: ${(found.confidence * 100).toInt()}%"
         updateOverlay(message)
     }
 
