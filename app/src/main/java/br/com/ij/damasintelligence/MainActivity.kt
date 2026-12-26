@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.graphics.*
 import android.view.Gravity
@@ -96,6 +98,8 @@ class MainActivity : Activity() {
         private var selected: Pair<Int, Int>? = null
         private val light = Color.rgb(226, 216, 190)
         private val dark = Color.rgb(77, 101, 91)
+        private val handler = Handler(Looper.getMainLooper())
+        private var longPressRunnable: Runnable? = null
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -144,16 +148,19 @@ class MainActivity : Activity() {
             val left = (width - cell * 8) / 2f; val top = (height - cell * 8) / 2f
             val c = ((event.x - left) / cell).toInt(); val r = ((event.y - top) / cell).toInt()
             if (r !in 0..7 || c !in 0..7) return true
-            if (event.action == MotionEvent.ACTION_DOWN) {
-                if (editing) {
-                    postDelayed({
-                        if (editing) {
-                            board[r][c] = when (board[r][c]) { 0 -> 1; 1 -> -1; -1 -> 2; 2 -> -2; else -> 0 }
-                            recommendation = null; invalidate()
-                        }
-                    }, 450)
-                    return true
+            if (editing && event.action == MotionEvent.ACTION_DOWN) {
+                longPressRunnable = Runnable {
+                    board[r][c] = when (board[r][c]) { 0 -> 1; 1 -> -1; -1 -> 2; 2 -> -2; else -> 0 }
+                    recommendation = null; invalidate()
                 }
+                handler.postDelayed(longPressRunnable!!, 500)
+                return true
+            }
+            if (editing && event.action == MotionEvent.ACTION_UP) {
+                longPressRunnable?.let { handler.removeCallbacks(it) }
+                return true
+            }
+            if (!editing && event.action == MotionEvent.ACTION_DOWN) {
                 val piece = board[r][c]
                 if (selected == null && piece > 0) selected = r to c
                 else if (selected != null) {
