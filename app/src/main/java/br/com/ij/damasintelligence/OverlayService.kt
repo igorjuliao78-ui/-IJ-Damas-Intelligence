@@ -88,7 +88,8 @@ class OverlayService : Service() {
     private fun showMoveHint(left: Int, top: Int, side: Int, path: IntArray) {
         if (windowManager == null) windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         if (hintView == null) {
-            hintView = MoveHintView()
+            val overlay = MoveHintView()
+            hintView = overlay
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -98,7 +99,7 @@ class OverlayService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START }
-            windowManager?.addView(hintView, params)
+            windowManager?.addView(overlay, params)
         }
         hintView?.setMove(left, top, side, path)
     }
