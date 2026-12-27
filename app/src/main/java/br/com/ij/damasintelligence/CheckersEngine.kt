@@ -107,16 +107,32 @@ object CheckersEngine {
         return next
     }
 
-    fun bestMove(board: Array<IntArray>, side: Int = 1, depth: Int = 5): Move? {
-        val moves = legalMoves(board, side)
-        if (moves.isEmpty()) return null
-        var best = moves.first(); var bestScore = Int.MIN_VALUE
-        for (move in moves) {
-            val score = -search(apply(board, move), -side, depth - 1, Int.MIN_VALUE + 1, Int.MAX_VALUE)
-            if (score > bestScore) { bestScore = score; best = move }
-        }
-        return best
+    /**
+     * Retorna as melhores alternativas em ordem de avaliação.
+     * A pontuação é calculada sempre do ponto de vista do lado que vai jogar.
+     */
+    fun rankedMoves(
+        board: Array<IntArray>,
+        side: Int = 1,
+        depth: Int = 5,
+        limit: Int = 3
+    ): List<Move> {
+        if (limit <= 0) return emptyList()
+        return legalMoves(board, side)
+            .map { move ->
+                val score = -search(
+                    apply(board, move), -side, depth - 1,
+                    Int.MIN_VALUE + 1, Int.MAX_VALUE
+                )
+                move to score
+            }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .map { it.first }
     }
+
+    fun bestMove(board: Array<IntArray>, side: Int = 1, depth: Int = 5): Move? =
+        rankedMoves(board, side, depth, 1).firstOrNull()
 
     private fun search(board: Array<IntArray>, side: Int, depth: Int, alphaIn: Int, beta: Int): Int {
         if (depth <= 0) return evaluate(board, side)
