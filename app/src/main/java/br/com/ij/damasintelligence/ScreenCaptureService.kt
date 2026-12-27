@@ -137,11 +137,24 @@ class ScreenCaptureService : Service() {
                 "\nConfiança da leitura: ${(found.confidence * 100).toInt()}%" +
                 if (best.captures > 0) "\nALERTA: captura obrigatória." else ""
         }
-        updateOverlay(message)
+        updateOverlay(message, found, alternatives.first())
     }
 
-    private fun updateOverlay(message: String) {
+    private fun updateOverlay(
+        message: String,
+        board: ScreenBoardRecognizer.Result? = null,
+        move: CheckersEngine.Move? = null
+    ) {
         val intent = Intent(this, OverlayService::class.java).putExtra("message", message)
+        if (board != null && move != null) {
+            intent.putExtra(OverlayService.EXTRA_LEFT, board.left)
+            intent.putExtra(OverlayService.EXTRA_TOP, board.top)
+            intent.putExtra(OverlayService.EXTRA_SIDE, board.side)
+            intent.putExtra(
+                OverlayService.EXTRA_PATH,
+                move.path.flatMap { listOf(it.first, it.second) }.toIntArray()
+            )
+        }
         try { startService(intent) } catch (_: Exception) { }
     }
 
