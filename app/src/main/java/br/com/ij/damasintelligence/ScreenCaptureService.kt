@@ -99,16 +99,16 @@ class ScreenCaptureService : Service() {
         val found = ScreenBoardRecognizer.recognize(cropped)
         cropped.recycle()
         if (found == null) {
-            updateOverlay("PROCURANDO TABULEIRO\\nNão consegui validar a grade 8x8 e as peças. Deixe o tabuleiro inteiro visível.")
+            updateOverlay("PROCURANDO TABULEIRO\nNão consegui validar a grade 8x8 e as peças. Deixe o tabuleiro inteiro visível.")
             return
         }
         if (found.confidence < 0.30f) {
-            updateOverlay("LEITURA INSEGURA\\nNão vou sugerir uma jogada com baixa confiança. Ajuste o zoom e deixe o tabuleiro visível.")
+            updateOverlay("LEITURA INSEGURA\nNão vou sugerir uma jogada com baixa confiança. Ajuste o zoom e deixe o tabuleiro visível.")
             return
         }
         val legal = CheckersEngine.legalMoves(found.board, 1)
         if (legal.isEmpty()) {
-            updateOverlay("LEITURA NÃO VALIDADA\\nDetectei ${found.green} verdes e ${found.orange} laranjas, mas não encontrei jogada legal para o verde. Reposicione o tabuleiro.")
+            updateOverlay("LEITURA NÃO VALIDADA\nDetectei ${found.green} verdes e ${found.orange} laranjas, mas não encontrei jogada legal para o verde. Reposicione o tabuleiro.")
             return
         }
         // Calcula até três alternativas legais, respeitando a captura obrigatória
@@ -131,11 +131,11 @@ class ScreenCaptureService : Service() {
                 "${label}: ${move}${capture}${response}"
             }
             val best = alternatives.first()
-            "IJ • ANÁLISE DO QUICK CHECKERS\\n" +
-                details.joinToString("\\n") +
-                "\\nPeças: ${found.green} verdes / ${found.orange} adversárias" +
-                "\\nConfiança da leitura: ${(found.confidence * 100).toInt()}%" +
-                if (best.captures > 0) "\\nALERTA: captura obrigatória." else ""
+            "IJ • ANÁLISE DO QUICK CHECKERS\n" +
+                details.joinToString("\n") +
+                "\nPeças: ${found.green} verdes / ${found.orange} adversárias" +
+                "\nConfiança da leitura: ${(found.confidence * 100).toInt()}%" +
+                if (best.captures > 0) "\nALERTA: captura obrigatória." else ""
         }
         updateOverlay(message)
     }
