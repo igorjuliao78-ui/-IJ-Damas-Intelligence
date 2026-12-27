@@ -111,9 +111,32 @@ class ScreenCaptureService : Service() {
             updateOverlay("LEITURA NÃO VALIDADA\\nDetectei ${found.green} verdes e ${found.orange} laranjas, mas não encontrei jogada legal para o verde. Reposicione o tabuleiro.")
             return
         }
-        val move = CheckersEngine.bestMove(found.board, 1, 6)
-        val message = if (move == null) "Não foi possível calcular uma jogada."
-        else "IJ • MELHOR JOGADA\\n${move}\\n${if (move.captures > 0) "Captura obrigatória: " + move.captures else "Movimento simples"}\\nPeças: ${found.green} verdes / ${found.orange} laranjas\\nConfiança: ${(found.confidence * 100).toInt()}%"
+        // Calcula até três alternativas legais, respeitando a captura obrigatória
+        // e a regra da maioria implementadas no motor brasileiro.
+        val alternatives = CheckersEngine.rankedMoves(found.board, 1, 6, 3)
+        val message = if (alternatives.isEmpty()) {
+            "Não foi possível calcular uma jogada."
+        } else {
+            val details = alternatives.mapIndexed { index, move ->
+                val reply = CheckersEngine.bestMove(
+                    CheckersEngine.apply(found.board, move), -1, 3
+                )
+                val label = when (index) {
+                    0 -> "MELHOR"
+                    1 -> "ALTERNATIVA 2"
+                    else -> "ALTERNATIVA 3"
+                }
+                val capture = if (move.captures > 0) " • captura de ${move.captures}" else ""
+                val response = if (reply != null) " • resposta provável: ${reply}" else " • adversário sem jogada"
+                "${label}: ${move}${capture}${response}"
+            }
+            val best = alternatives.first()
+            "IJ • ANÁLISE DO QUICK CHECKERS\\n" +
+                details.joinToString("\\n") +
+                "\\nPeças: ${found.green} verdes / ${found.orange} adversárias" +
+                "\\nConfiança da leitura: ${(found.confidence * 100).toInt()}%" +
+                if (best.captures > 0) "\\nALERTA: captura obrigatória." else ""
+        }
         updateOverlay(message)
     }
 
