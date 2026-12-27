@@ -16,18 +16,21 @@ Aplicativo Android nativo para analisar posições do Quick Checkers.
 - Posição inicial e edição manual da posição (toque longo alterna casa vazia/peça verde/laranja/damas).
 - Geração de jogadas legais para as regras brasileiras.
 - Busca de melhor jogada com minimax e poda alfa-beta.
+- Classificação de até três alternativas legais.
+- Previsão da melhor resposta adversária para cada alternativa.
+- Notação de casas em coordenadas (A1–H8).
 - Destaque visual do caminho recomendado.
 - Serviço de janela flutuante para exibir a recomendação sobre outro aplicativo (após autorização Android).
 - Workflow do GitHub Actions para compilar APK debug e publicar como artefato de build.
 
 ## O que ainda falta para a versão completa
 
-- Captura automática da tela do Quick Checkers via MediaProjection.
-- Calibração e reconhecimento automático das casas/peças (incluindo skins e efeitos visuais).
-- Validação do reconhecimento em capturas reais do jogo e testes extensivos do motor.
-- Teste de instalação e uso em aparelho Android real.
+- Validação do reconhecimento em capturas reais do Quick Checkers, incluindo diferentes skins, efeitos e fases avançadas.
+- Ajuste de desempenho da busca e do reconhecimento em aparelhos Android de entrada.
+- Testes extensivos das regras brasileiras e teste de instalação/uso em aparelho Android real.
+- Desenho de setas diretamente sobre o tabuleiro capturado e painel de análise com alternativas.
 
-**Estado:** versão de desenvolvimento. A análise manual do tabuleiro está implementada no código; a leitura automática do jogo ainda não está pronta. Não considerar o app como versão final até a validação em aparelho.
+**Estado:** versão de desenvolvimento. O código já contém captura de tela via MediaProjection, reconhecimento experimental do tabuleiro, análise automática e exibição de até três alternativas com respostas prováveis. O reconhecimento e a precisão das sugestões ainda precisam ser validados em partidas reais no aparelho. Não considerar o app como versão final até essa validação.
 
 ## Compilação
 
