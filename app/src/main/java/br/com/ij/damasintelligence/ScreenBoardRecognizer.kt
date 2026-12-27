@@ -49,7 +49,7 @@ object ScreenBoardRecognizer {
                 // A aparência do jogador é a referência estável. A peça adversária
                 // pode mudar de cor; por isso ela é detectada como uma peça circular
                 // contrastante em relação à casa, e não por uma cor fixa.
-                val centerRadius = (cell * .15f).toInt().coerceAtLeast(2)
+                val centerRadius = (cell * .22f).toInt().coerceAtLeast(3)
                 var greenPixels = 0
                 var centerRed = 0L
                 var centerGreen = 0L
@@ -92,11 +92,11 @@ object ScreenBoardRecognizer {
                 ).toFloat()
 
                 val greenRatio = greenPixels.toFloat() / centerSamples
-                if (greenRatio >= .22f) {
+                if (greenRatio >= .16f) {
                     board[r][c] = 1
                     green++
                     confidencePixels += greenRatio
-                } else if (contrast >= 34f) {
+                } else if (contrast >= 42f) {
                     // Qualquer cor diferente da identidade estável do jogador
                     // pode ser do adversário (laranja, azul, vermelho etc.).
                     board[r][c] = -1
@@ -109,19 +109,10 @@ object ScreenBoardRecognizer {
             // fixa de peças, apenas evidência de peças dos dois lados.
             if (green < 1 || orange < 1 || green + orange > 24) return null
 
-            // Usa o padrão inicial das peças para corrigir uma captura de tela
-            // invertida. A cor da peça adversária não participa dessa decisão.
-            val greenTop = countSide(board, 0, 3, 1)
-            val greenBottom = countSide(board, 4, 7, 1)
-            val orangeTop = countSide(board, 0, 3, -1)
-            val orangeBottom = countSide(board, 4, 7, -1)
-            if (greenTop > greenBottom && orangeBottom > orangeTop) {
-                for (r in 0..3) for (c in 0..7) {
-                    val tmp = board[r][c]
-                    board[r][c] = board[7 - r][7 - c]
-                    board[7 - r][7 - c] = tmp
-                }
-            }
+            // Mantém a orientação exatamente como aparece na tela.
+            // Isso é essencial porque as coordenadas também alimentam as setas
+            // desenhadas sobre o tabuleiro. O lado verde continua sendo o lado 1,
+            // independentemente da posição detectada na imagem.
 
             val pieceConfidence = (confidencePixels / max(1, green + orange)).coerceIn(0f, 1f)
             val confidence = (candidate.score * .65f + pieceConfidence * .35f).coerceIn(0f, 1f)
